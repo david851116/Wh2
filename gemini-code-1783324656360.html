@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隨機飲料輪盤與獨立集點卡</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            background: #0d1117;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow-x: hidden;
+            overflow-y: auto;
+            position: relative;
+            padding: 40px 20px;
+        }
+
+        /* iOS 液態流體背景 */
+        .liquid-bg {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            mix-blend-mode: screen;
+            opacity: 0.5;
+            animation: float 12s infinite alternate ease-in-out;
+        }
+
+        .blob-1 {
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, #ff007f 0%, rgba(255,0,127,0) 70%);
+            top: -10%;
+            left: -10%;
+        }
+
+        .blob-2 {
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, #00f2fe 0%, rgba(0,242,254,0) 70%);
+            bottom: -10%;
+            right: -10%;
+            animation-delay: -4s;
+        }
+
+        .blob-3 {
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, #7928ca 0%, rgba(121,40,202,0) 70%);
+            top: 30%;
+            left: 40%;
+            animation-delay: -8s;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+            50% { transform: translate(40px, -60px) scale(1.1) rotate(180deg); }
+            100% { transform: translate(-20px, 20px) scale(0.9) rotate(360deg); }
+        }
+
+        /* 主佈局容器 */
+        .main-layout {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: row;
+            gap: 30px;
+            max-width: 1000px;
+            width: 100%;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+
+        /* 共通玻璃面板基底 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(35px) saturate(200%);
+            -webkit-backdrop-filter: blur(35px) saturate(200%);
+            border-radius: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 
+                0 15px 35px rgba(0, 0, 0, 0.3),
+                inset 0 1px 2px rgba(255, 255, 255, 0.25),
+                inset 0 -10px 20px rgba(0, 0, 0, 0.15);
+            padding: 30px;
+            text-align: center;
+        }
+
+        /* 左側輪盤卡片 */
+        .wheel-container {
+            width: 100%;
+            max-width: 450px;
+        }
+
+        /* 右側集點卡卡片 */
+        .loyalty-container {
+            width: 100%;
+            max-width: 480px;
+        }
+
+        /* 液態玻璃文字顯示幕與標題 */
+        .glass-display {
+            position: relative;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 20px;
+            padding: 16px 15px;
+            margin-bottom: 25px;
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #ffffff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            box-shadow: 
+                inset 0 1px 4px rgba(255,255,255,0.3),
+                0 8px 16px rgba(0,0,0,0.15);
+            overflow: hidden;
+            min-height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .glass-display::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 50%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 100%);
+            pointer-events: none;
+        }
+
+        .glass-display.winner {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 
+                0 0 25px rgba(255, 255, 255, 0.35),
+                inset 0 1px 4px rgba(255,255,255,0.5);
+            transform: scale(1.02);
+        }
+
+        /* 輪盤外圍區域 */
+        .wheel-wrapper {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            margin: 0 auto;
+            border-radius: 50%;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: inset 0 2px 8px rgba(255,255,255,0.05);
+        }
+
+        /* iOS 指針 */
+        .pointer {
+            position: absolute;
+            top: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 22px;
+            height: 26px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(5px);
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 10;
+            filter: drop-shadow(0 4px 5px rgba(0,0,0,0.4));
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            display: block;
+            filter: drop-shadow(0 6px 15px rgba(0,0,0,0.3));
+        }
+
+        /* 中心隨機按鈕 */
+        .spin-btn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 
+                0 6px 20px rgba(0,0,0,0.3),
+                inset 0 1px 3px rgba(255,255,255,0.5);
+            outline: none;
+            transition: all 0.2s cubic-bezier(0.15, 0.85, 0.35, 1);
+            z-index: 5;
+        }
+
+        .spin-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.5);
+        }
+
+        .spin-btn:active {
+            transform: translate(-50%, -50%) scale(0.93);
+        }
+
+        .spin-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* 100格集點卡網格系統 */
+        .points-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 7px;
+            margin-top: 15px;
+        }
+
+        /* 單個集點單元格 */
+        .grid-item {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+        }
+
+        /* 隱藏原生核取方塊 */
+        .grid-item input[type="checkbox"] {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 3;
+            margin: 0;
+        }
+
+        /* 液態玻璃微粒外觀 */
+        .grid-item label {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.65rem;
+            font-weight: 600;
+            transition: all 0.35s cubic-bezier(0.15, 0.85, 0.35, 1);
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.15);
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* 擬真玻璃上半部鏡面反光 */
+        .grid-item label::before {
+            content: '';
+            position: absolute;
+            top: 1px; left: 15%; right: 15%; height: 35%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 100%);
+            border-radius: 50% 50% 0 0;
+        }
+
+        /* 當被選取（點亮）時的效果 */
+        .grid-item input[type="checkbox"]:checked + label {
+            background: radial-gradient(circle at 35% 35%, #00f2fe 0%, #4facfe 100%);
+            border-color: rgba(255, 255, 255, 0.5);
+            color: #ffffff;
+            box-shadow: 
+                0 0 12px rgba(0, 242, 254, 0.5),
+                inset 0 1px 3px rgba(255, 255, 255, 0.6);
+            transform: scale(1.06);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+        }
+
+        @media (max-width: 960px) {
+            .main-layout {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="liquid-bg">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <div class="main-layout">
+        
+        <!-- 左欄：隨機輪盤 -->
+        <div class="glass-panel wheel-container">
+            <div class="glass-display" id="displayBoard">今天想喝點什麼？</div>
+            <div class="wheel-wrapper">
+                <div class="pointer"></div>
+                <canvas id="wheelCanvas" width="600" height="600"></canvas>
+                <button class="spin-btn" id="spinButton">SPIN</button>
+            </div>
+        </div>
+
+        <!-- 右欄：100格集點卡 -->
+        <div class="glass-panel loyalty-container">
+            <div class="glass-display" id="counterDisplay">飲料集點卡 (0 / 100)</div>
+            <div class="points-grid" id="pointsGrid">
+                <!-- 由 JavaScript 自動生成 -->
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const drinks = [
+            "迷客夏：娜杯紅茶拿鐵", "迷客夏：伯爵紅茶拿鐵", "迷客夏：大正紅茶拿鐵", "迷客夏：琥珀烏龍拿鐵",
+            "五十嵐：冰淇淋紅茶", "五十嵐：紅茶拿鐵", "五十嵐：烏龍拿鐵",
+            "鮮茶道：紅茶拿鐵", "鮮茶道：伯爵拿鐵",
+            "先喝道：英式玫瑰拿鐵", "先喝道：蜜桃風味拿鐵", "先喝道：花開茉莉綠茶拿鐵", "先喝道：糯烏龍拿鐵", "先喝道：皇家伯爵拿鐵", "先喝道：巧克力伯爵拿鐵",
+            "可不可：熟成歐蕾", "可不可：金蜜歐蕾", "可不可：胭脂歐蕾", "可不可：鴛鴦歐蕾", "可不可：熟成榛果歐蕾", "可不可：墨玉鴛鴦歐蕾", "可不可：半熟烏龍歐蕾", "可不可：半熟烏龍厚乳",
+            "青山：山峰奶茶", "青山：夏青那堤", "青山：蕎麥那堤", "青山：天蟬那堤",
+            "八曜和茶：覺醒奶茶", "八曜和茶：匠心奶茶", "八曜和茶：深煎黑龍奶茶", "八曜和茶：京彩舞伎奶茶", "八曜和茶：冬戀奶茶", "八曜和茶：308炙燒濃乳", "八曜和茶：83蜂潮奶茶", "八曜和茶：雪匠奶茶", "八曜和茶：茉妃雪奶", "八曜和茶：八曜和風", "八曜和茶：牧場覺醒", "八曜和茶：牧場黑烏龍", "八曜和茶：牧場307", "八曜和茶：牧場308", "八曜和茶：贅澤香焙歐蕾", "八曜和茶：茉妃牧場505",
+            "十二韻：日月潭鮮奶茶", "十二韻：鐵觀音鮮奶茶", "十二韻：焙炒蕎麥鮮奶茶",
+            "一沐日：烏龍鮮奶茶", "一沐日：糯香鮮奶茶", "一沐日：蕎麥鮮奶茶", "一沐日：烏龍鮮奶茶", "一沐日：島韻紅鮮奶茶", "一沐日：高山青鮮奶茶",
+            "清心：冰淇淋紅茶", "清心：鮮奶茶",
+            "茶湯會：觀音拿鐵", "茶湯會：焙茶拿鐵", "茶湯會：翡翠拿鐵",
+            "COCO：英式鮮奶茶", "COCO：日焙鮮奶茶",
+            "五桐號：濃煮拿鐵", "五桐號：鐵觀音拿鐵", "五桐號：玄米蕎麥拿鐵", "五桐號：琥珀烤拿鐵", "五桐號：茉莉綠茶拿鐵",
+            "UG：十五莫鮮奶茶", "UG：烏龍鮮奶茶", "UG：紅烏龍鮮奶茶", "UG：鐵觀音鮮奶茶", "UG：蜜香紅鮮奶茶", "UG：普洱紅鮮奶茶", "UG：玉露菁鮮奶茶"
+        ];
+
+        // ------------------ 輪盤核心邏輯 ------------------
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinButton = document.getElementById('spinButton');
+        const displayBoard = document.getElementById('displayBoard');
+
+        const itemCount = drinks.length;
+        const sliceAngle = (2 * Math.PI) / itemCount;
+        let currentAngle = 0;
+        let isSpinning = false;
+
+        function drawWheel() {
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const radius = cx - 10;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < itemCount; i++) {
+                const startAng = i * sliceAngle + currentAngle;
+                const endAng = startAng + sliceAngle;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, radius, startAng, endAng);
+                ctx.closePath();
+
+                const hue = (i / itemCount) * 360;
+                ctx.fillStyle = `hsla(${hue}, 75%, 60%, 0.35)`;
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            const glassGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+            glassGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.05)');
+            glassGrad.addColorStop(1, 'rgba(0, 0, 0, 0.3)');
+            
+            ctx.strokeStyle = glassGrad;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius - 3, 0, 2 * Math.PI);
+            ctx.stroke();
+        }
+
+        function getCurrentTargetIndex() {
+            const pointerAngle = 1.5 * Math.PI;
+            let relativeAngle = pointerAngle - currentAngle;
+            relativeAngle = relativeAngle % (2 * Math.PI);
+            if (relativeAngle < 0) relativeAngle += 2 * Math.PI;
+            return Math.floor(relativeAngle / sliceAngle) % itemCount;
+        }
+
+        function spin() {
+            if (isSpinning) return;
+            isSpinning = true;
+            spinButton.disabled = true;
+            displayBoard.classList.remove('winner');
+
+            let velocity = Math.random() * 0.25 + 0.35;
+            const friction = 0.983;
+            const minVelocity = 0.001;
+
+            function animate() {
+                if (velocity > minVelocity) {
+                    currentAngle += velocity;
+                    velocity *= friction;
+                    drawWheel();
+
+                    const currentIndex = getCurrentTargetIndex();
+                    displayBoard.textContent = drinks[currentIndex];
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    spinButton.disabled = false;
+                    const finalIndex = getCurrentTargetIndex();
+                    displayBoard.textContent = `🎉 決定是：${drinks[finalIndex]}`;
+                    displayBoard.classList.add('winner');
+                }
+            }
+            animate();
+        }
+
+        spinButton.addEventListener('click', spin);
+        drawWheel();
+
+        // ------------------ 100格獨立集點卡與本地紀錄邏輯 ------------------
+        const pointsGrid = document.getElementById('pointsGrid');
+        const counterDisplay = document.getElementById('counterDisplay');
+
+        // 從 LocalStorage 載入歷史紀錄
+        function getSavedRecords() {
+            const data = localStorage.getItem('drink_wheel_loyalty_card');
+            return data ? JSON.parse(data) : {};
+        }
+
+        // 儲存紀錄至 LocalStorage
+        function saveRecords(records) {
+            localStorage.setItem('drink_wheel_loyalty_card', JSON.stringify(records));
+        }
+
+        // 更新計數器看板
+        function updateCounter() {
+            const checkedCount = document.querySelectorAll('.point-checkbox:checked').length;
+            counterDisplay.textContent = `飲料集點卡 (${checkedCount} / 100)`;
+        }
+
+        // 初始化生成 100 個集點格
+        const savedRecords = getSavedRecords();
+        for (let i = 1; i <= 100; i++) {
+            const item = document.createElement('div');
+            item.className = 'grid-item';
+            
+            const isChecked = savedRecords[i] ? 'checked' : '';
+            
+            item.innerHTML = `
+                <input type="checkbox" id="point-${i}" class="point-checkbox" ${isChecked}>
+                <label for="point-${i}">${i}</label>
+            `;
+            pointsGrid.appendChild(item);
+        }
+        updateCounter();
+
+        // 監聽點擊，處理彈窗確認與資料同步
+        pointsGrid.addEventListener('click', function(e) {
+            if (e.target.classList.contains('point-checkbox')) {
+                const checkbox = e.target;
+                const pointNumber = checkbox.id.split('-')[1];
+                const isCurrentlyChecked = checkbox.checked; // 點擊後的狀態
+
+                // 先恢復點擊前的狀態，等待確認後再修改
+                checkbox.checked = !isCurrentlyChecked;
+
+                if (isCurrentlyChecked) {
+                    // 使用者想要「勾選」
+                    if (confirm(`確定要使用第 ${pointNumber} 格來累積點數嗎？`)) {
+                        checkbox.checked = true;
+                        const records = getSavedRecords();
+                        records[pointNumber] = true;
+                        saveRecords(records);
+                    }
+                } else {
+                    // 使用者想要「取消勾選」
+                    if (confirm(`確定要取消第 ${pointNumber} 格的點數嗎？`)) {
+                        checkbox.checked = false;
+                        const records = getSavedRecords();
+                        delete records[pointNumber];
+                        saveRecords(records);
+                    }
+                }
+                updateCounter();
+            }
+        });
+    </script>
+</body>
+</html>
